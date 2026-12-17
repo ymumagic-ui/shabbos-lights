@@ -160,6 +160,20 @@ class DeviceManager:
 
         return await self._with_device(mac, run)
 
+    async def force_on(self, mac, brightness=None):
+        """Turn on only if off. Returns True if the light was found off."""
+
+        async def run(dev):
+            await dev.update()
+            if not dev.is_on:
+                if brightness is not None and _has_brightness(dev):
+                    await _set_brightness(dev, int(brightness))
+                await dev.turn_on()
+                return True
+            return False
+
+        return await self._with_device(mac, run)
+
 
 def _has_brightness(dev):
     if isinstance(dev, FakeDevice):

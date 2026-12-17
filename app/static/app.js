@@ -97,6 +97,7 @@ async function load() {
   S = await api("/api/state");
   renderMode();
   renderDevices();
+  renderGroups();
   renderRules("shabbos");
   renderRules("weekday");
 }
@@ -115,6 +116,70 @@ function renderMode() {
 function deviceEntries() {
   return Object.entries(S.devices).sort((a, b) => a[1].name.localeCompare(b[1].name));
 }
+// ---------- groups ----------
+function renderGroups() {
+  const list = $("#group-list");
+  const groups = S.groups || [];
+  if (!groups.length) {
+    list.innerHTML = `<div class="empty">No groups yet. A group lets you switch several lights together, e.g. "Downstairs" or "Bathrooms", and use them in schedules.</div>`;
+    return;
+  }
+  list.innerHTML = groups.map((g, i) => {
+    const on = g.devices.filter((m) => status[m]?.on).length;
+    return `<div class="card group" data-i="${i}">
+      <div class="info"><div class="name">${esc(g.name)}</div>
+        <div class="sub">${esc(deviceNames(g.devices))}${Object.keys(status).length ? ` · ${on} of ${g.devices.length} on` : ""}</div></div>
+      <div class="gbtns"><button data-on="1">On</button><button data-on="0">Off</button></div>
+    </div>`;
+  }).join("");
+  list.querySelectorAll(".group").forEach((el) => {
+    const g = groups[+el.dataset.i];
+    $(".info", el).onclick = () => editGroup(+el.dataset.i);
+    el.querySelectorAll("button").forEach((b) => (b.onclick = async () => {
+      try {
+        await api(`/api/groups/${g.id}/set`, {method: "POST", body: {on: b.dataset.on === "1"}});
+        toast(`${g.name} ${b.dataset.on === "1" ? "on" : "off"}`);
+      } catch (e) { toast(e.message, true); }
+      refreshStatus();
+    }));
+  });
+}
+function editGroup(index) {
+  const groups = S.groups || [];
+  const fresh = index < 0;
+  const g = fresh ? {name: "", devices: []} : groups[index];
+  const f = $("#editor-form");
+  f.className = "form";
+  f.innerHTML = `<h2>${fresh ? "New group" : "Group"}</h2>
+    <label>Name <input name="gname" value="${esc(g.name)}" placeholder="e.g. Bathrooms"></label>
+    <label>Lights</label><div class="chips">${deviceEntries().map(([mac, d]) =>
+      `<label><input type="checkbox" name="dev" value="${esc(mac)}" ${g.devices.includes(mac) ? "checked" : ""}>${esc(d.name)}</label>`).join("")}</div>
+    <div class="buttons"><button value="save" class="primary">Save</button><button value="cancel" formnovalidate>Cancel</button>
+    ${fresh ? "" : `<button value="delete" class="danger" formnovalidate>Delete group</button>`}</div>`;
+  const dlg = $("#editor");
+  dlg.showModal();
+  dlg.onclose = async () => {
+    const choice = dlg.returnValue;
+    if (choice === "cancel" || !choice) return;
+    const next = groups.slice();
+    const out = {...g, name: f.gname.value, devices: [...f.querySelectorAll("input[name=dev]:checked")].map((x) => x.value)};
+    if (choice === "delete") {
+      if (!confirm(`Delete the group ${g.name}? Schedules using it will stop using it.`)) return;
+      next.splice(index, 1);
+    } else if (fresh) next.push(out); else next[index] = out;
+    try {
+      S.groups = await api("/api/groups", {method: "PUT", body: next});
+      if (choice === "delete") await load();
+      renderGroups();
+      toast("Saved");
+    } catch (e) {
+      toast(e.message, true);
+      if (choice === "save") setTimeout(() => editGroup(index), 50);
+    }
+  };
+}
+$("#add-group").onclick = () => editGroup(-1);
+
 function renderDevices() {
   const list = $("#device-list");
   const entries = deviceEntries();
@@ -149,6 +214,7 @@ async function refreshStatus() {
   try {
     status = await api("/api/devices/status");
     renderDevices();
+    renderGroups();
   } catch (e) { /* ignore */ }
 }
 async function setDevice(mac, body) {
@@ -196,11 +262,13 @@ $("#discover").onclick = async () => {
 
 // ---------- rules ----------
 function deviceNames(macs) {
-  return macs.map((m) => S.devices[m]?.name).filter(Boolean).join(", ") || "No lights";
+  const groups = Object.fromEntries((S.groups || []).map((g) => ["group:" + g.id, g.name]));
+  return macs.map((m) => groups[m] ? groups[m] + " (group)" : S.devices[m]?.name).filter(Boolean).join(", ") || "No lights";
 }
 function ruleSummary(r, kind) {
   if (r.type === "loop") {
-    return `<span class="badge loop">KEEP OFF</span>checks every ${r.interval_min} min, from ${fmtSpec(r.start)} on the first night until ${fmtSpec(r.end)} on the last day`;
+    const on = r.action === "on";
+    return `<span class="badge loop ${on ? "keepon" : ""}">KEEP ${on ? "ON" + (r.brightness ? " " + r.brightness + "%" : "") : "OFF"}</span>checks every ${r.interval_min} min, from ${fmtSpec(r.start)} on the first night until ${fmtSpec(r.end)} on the last day`;
   }
   const act = r.action === "on" ? `<span class="badge">ON${r.brightness ? " " + r.brightness + "%" : ""}</span>` : `<span class="badge off">OFF</span>`;
   const when = kind === "weekday"
@@ -232,13 +300,21 @@ function editRule(kind, index, fresh) {
   const isLoop = r.type === "loop";
   const f = $("#editor-form");
   f.className = "form";
-  const lightChips = deviceEntries().map(([mac, d]) =>
+  const groupChips = (S.groups || []).map((g) =>
+    `<label class="grp"><input type="checkbox" name="dev" value="group:${esc(g.id)}" ${r.devices.includes("group:" + g.id) ? "checked" : ""}>▦ ${esc(g.name)}</label>`).join("");
+  const lightChips = groupChips + deviceEntries().map(([mac, d]) =>
     `<label><input type="checkbox" name="dev" value="${esc(mac)}" ${r.devices.includes(mac) ? "checked" : ""}>${esc(d.name)}</label>`).join("");
-  let body = `<h2>${isLoop ? "Keep-off loop" : "On/off time"}</h2>
+  let body = `<h2>${isLoop ? "Keep on/off loop" : "On/off time"}</h2>
     <label>Name (optional) <input name="name" value="${esc(r.name)}" placeholder="${isLoop ? "Kids' rooms" : "Dining room evening"}"></label>
     <label>Lights</label><div class="chips">${lightChips || "<span class='hint'>Find devices first</span>"}</div>`;
   if (isLoop) {
-    body += `<p class="hint">Checks these lights over and over and turns off any that are on, e.g. if a child presses the switch.</p>
+    body += `<label>Keep these lights</label>
+      <div class="chips">
+        <label><input type="radio" name="action" value="off" ${r.action !== "on" ? "checked" : ""}>Off</label>
+        <label><input type="radio" name="action" value="on" ${r.action === "on" ? "checked" : ""}>On</label>
+      </div>
+      <p class="hint">Checks these lights over and over and switches back any that someone changed, e.g. a child pressing a switch.</p>
+      <label>Brightness for dimmers when kept on (optional, 1–100) <input name="brightness" type="number" min="1" max="100" value="${r.brightness ?? ""}" placeholder="leave as is"></label>
       <label>Check every (minutes) <input name="interval" type="number" step="0.25" min="0.25" value="${r.interval_min}"></label>
       <label>Starts on the first night at</label><div class="timespec" id="ts-start"></div>
       <label>Ends on the last day at</label><div class="timespec" id="ts-end"></div>`;
@@ -289,6 +365,8 @@ function editRule(kind, index, fresh) {
           devices: [...f.querySelectorAll("input[name=dev]:checked")].map((x) => x.value)};
         if (isLoop) {
           out.interval_min = parseFloat(f.interval.value);
+          out.action = f.querySelector("input[name=action]:checked")?.value || "off";
+          out.brightness = out.action === "on" && f.brightness.value ? +f.brightness.value : null;
           out.start = $("#ts-start", f).getValue();
           out.end = $("#ts-end", f).getValue();
         } else {
@@ -312,7 +390,7 @@ function editRule(kind, index, fresh) {
 $("#add-event").onclick = () => editRule("shabbos", -1,
   {type: "event", name: "", devices: [], action: "on", brightness: null, time: "19:00", roles: ["erev"], enabled: true});
 $("#add-loop").onclick = () => editRule("shabbos", -1,
-  {type: "loop", name: "", devices: [], interval_min: 10, start: "16:00", end: "21:00", enabled: true});
+  {type: "loop", name: "", devices: [], action: "off", brightness: null, interval_min: 10, start: "16:00", end: "21:00", enabled: true});
 $("#add-weekday").onclick = () => editRule("weekday", -1,
   {name: "", devices: [], action: "on", brightness: null, time: "19:00", days: [0, 1, 2, 3, 6], enabled: true});
 

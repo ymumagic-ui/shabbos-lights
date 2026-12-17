@@ -4,9 +4,12 @@ Weekday rule:  {"id","name","devices":[mac],"action":"on"|"off","brightness":int
                 "time":"HH:MM" or "sunset-20", "days":[0..6] (0=Mon), "enabled":bool}
 Shabbos rules (run on every Shabbos and Yom Tov):
   event: {"type":"event", ...same as above but "roles":["erev","middle","last"] instead of days}
-  loop:  {"type":"loop","id","name","devices","interval_min":10,
-          "start": time on the Erev day, "end": time on the last day, "enabled"}
-         Keeps the devices off: checks every interval and turns off any that are on.
+  loop:  {"type":"loop","id","name","devices","interval_min":10,"action":"off"|"on",
+          "brightness": int|None, "start": time on the Erev day, "end": time on the last day,
+          "enabled"}
+         Keeps the devices off (or on): checks every interval and switches back any
+         that someone changed.
+A rule's "devices" may also hold "group:<id>", meaning every light in that group.
 Weekday rules pause from settings.mode_start on Erev until settings.mode_end on
 the last day. Shabbos rules ignore that window; they run exactly at their own times.
 """
@@ -146,9 +149,25 @@ class Scheduler:
     def name(self, mac):
         return self.store.data["devices"].get(mac, {}).get("name", mac)
 
+    def expand(self, items):
+        """Turn a list of lights and "group:<id>" entries into a list of lights."""
+        groups = {g["id"]: g for g in self.store.data.get("groups", [])}
+        out = []
+        for item in items:
+            if item.startswith("group:"):
+                members = groups.get(item[6:], {}).get("devices", [])
+            else:
+                members = [item]
+            out.extend(m for m in members if m not in out)
+        return out
+
+    def label(self, items):
+        groups = {g["id"]: g["name"] for g in self.store.data.get("groups", [])}
+        return [groups.get(i[6:], "?") if i.startswith("group:") else self.name(i) for i in items]
+
     def enabled_macs(self, macs):
         devs = self.store.data["devices"]
-        return [m for m in macs if devs.get(m, {}).get("enabled", True) and m in devs]
+        return [m for m in self.expand(macs) if devs.get(m, {}).get("enabled", True) and m in devs]
 
     async def apply(self, rule, label, retries=6):
         action = rule["action"]
@@ -194,17 +213,23 @@ class Scheduler:
                     continue
                 self.loop_next[key] = now + interval
                 for mac in self.enabled_macs(rule["devices"]):
-                    asyncio.create_task(self._force_off(mac, rule))
+                    asyncio.create_task(self._enforce(mac, rule))
 
-    async def _force_off(self, mac, rule):
+    async def _enforce(self, mac, rule):
+        keep_on = rule.get("action") == "on"
+        word = "on" if keep_on else "off"
         try:
-            if await self.devices.force_off(mac):
-                self.record(f"Turned off {self.name(mac)} ({rule.get('name') or 'keep-off loop'})")
+            if keep_on:
+                changed = await self.devices.force_on(mac, rule.get("brightness"))
+            else:
+                changed = await self.devices.force_off(mac)
+            if changed:
+                self.record(f"Turned {word} {self.name(mac)} ({rule.get('name') or 'keep-' + word + ' loop'})")
             self._ok(mac)
         except Exception as e:  # noqa: BLE001
-            log.warning("Keep-off check failed for %s: %s", mac, e)
+            log.warning("Keep-%s check failed for %s: %s", word, mac, e)
             if self.failures.get(mac, 0) < 1:
-                self.record(f"{self.name(mac)} not responding to keep-off check: {e}", "warning")
+                self.record(f"{self.name(mac)} not responding to keep-{word} check: {e}", "warning")
             self._failed(mac)
 
     async def restore(self, now):
@@ -217,7 +242,7 @@ class Scheduler:
         latest = {}
         for when, rule, label in self.occurrences(start - dt.timedelta(hours=12), now):
             if rule.get("type") == "event":
-                for mac in rule["devices"]:
+                for mac in self.expand(rule["devices"]):
                     latest[mac] = (rule, label)
         if latest:
             self.record(f"Started during {block.title}: restoring {len(latest)} lights")

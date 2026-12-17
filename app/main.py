@@ -87,6 +87,7 @@ def state():
     return {
         "settings": public_settings(),
         "devices": store.data["devices"],
+        "groups": store.data["groups"],
         "weekday_rules": store.data["weekday_rules"],
         "shabbos_rules": store.data["shabbos_rules"],
         "now": scheduler.now().isoformat(timespec="seconds"),
@@ -151,10 +152,53 @@ def device_edit(mac: str, body: dict = Body(...)):
 @app.delete("/api/devices/{mac}")
 def device_delete(mac: str):
     store.data["devices"].pop(mac, None)
+    for g in store.data["groups"]:
+        g["devices"] = [m for m in g["devices"] if m != mac]
     for kind in ("weekday_rules", "shabbos_rules"):
         for r in store.data[kind]:
             r["devices"] = [m for m in r["devices"] if m != mac]
     store.save()
+    return {"ok": True}
+
+
+# ---------- groups ----------
+@app.put("/api/groups")
+def save_groups(groups: list = Body(...)):
+    cleaned = []
+    for g in groups:
+        name = str(g.get("name") or "").strip()
+        if not name:
+            raise HTTPException(400, "Every group needs a name")
+        members = [m for m in g.get("devices", []) if m in store.data["devices"]]
+        if not members:
+            raise HTTPException(400, f"Group '{name}' has no lights")
+        cleaned.append({"id": g.get("id") or new_id(), "name": name, "devices": members})
+    # Rules that used a deleted group stop using it.
+    alive = {"group:" + g["id"] for g in cleaned}
+    for kind in ("weekday_rules", "shabbos_rules"):
+        for r in store.data[kind]:
+            r["devices"] = [d for d in r["devices"] if not d.startswith("group:") or d in alive]
+    store.data["groups"] = cleaned
+    store.save()
+    return cleaned
+
+
+@app.post("/api/groups/{gid}/set")
+async def group_set(gid: str, body: dict = Body(...)):
+    macs = scheduler.expand(["group:" + gid])
+    if not macs:
+        raise HTTPException(404, "Unknown group")
+
+    async def one(mac):
+        try:
+            await devices.set(mac, bool(body.get("on")), body.get("brightness"))
+            return None
+        except Exception:  # noqa: BLE001
+            return scheduler.name(mac)
+
+    failed = [f for f in await asyncio.gather(*(one(m) for m in macs)) if f]
+    if failed:
+        raise HTTPException(502, "Couldn't reach: " + ", ".join(failed))
     return {"ok": True}
 
 
@@ -164,7 +208,8 @@ def clean_rule(r, kind):
     r.setdefault("id", new_id())
     r["name"] = str(r.get("name") or "").strip()
     r["enabled"] = bool(r.get("enabled", True))
-    r["devices"] = [m for m in r.get("devices", []) if m in store.data["devices"]]
+    groups = {"group:" + g["id"] for g in store.data["groups"]}
+    r["devices"] = [m for m in r.get("devices", []) if m in store.data["devices"] or m in groups]
     if not r["devices"]:
         raise HTTPException(400, f"'{r['name'] or 'A rule'}' has no lights selected")
     try:
@@ -175,6 +220,11 @@ def clean_rule(r, kind):
             if not 0.25 <= iv <= 240:
                 raise ValueError("Check interval must be between 0.25 and 240 minutes")
             r["interval_min"] = iv
+            r["action"] = "on" if r.get("action") == "on" else "off"
+            b = r.get("brightness")
+            r["brightness"] = int(b) if b not in (None, "") and r["action"] == "on" else None
+            if r["brightness"] is not None and not 1 <= r["brightness"] <= 100:
+                raise ValueError("Brightness must be 1-100")
         else:
             check_time_spec(r["time"])
             if r.get("action") not in ("on", "off"):
@@ -259,7 +309,7 @@ def calendar_preview(key: str):
                     "time": when.isoformat(),
                     "text": f"{rule['action'].upper()}"
                     + (f" {rule['brightness']}%" if rule.get("brightness") and rule["action"] == "on" else ""),
-                    "devices": [scheduler.name(m) for m in rule["devices"]],
+                    "devices": scheduler.label(rule["devices"]),
                     "rule": rule.get("name", ""),
                 }
             )
@@ -268,8 +318,9 @@ def calendar_preview(key: str):
                 {
                     "time": ls.isoformat(),
                     "end": le.isoformat(),
-                    "text": f"KEEP OFF (every {rule['interval_min']:g} min) until",
-                    "devices": [scheduler.name(m) for m in rule["devices"]],
+                    "text": f"KEEP {'ON' if rule.get('action') == 'on' else 'OFF'}"
+                    f" (every {rule['interval_min']:g} min) until",
+                    "devices": scheduler.label(rule["devices"]),
                     "rule": rule.get("name", ""),
                 }
             )

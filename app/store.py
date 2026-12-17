@@ -24,6 +24,7 @@ DEFAULTS = {
         "kasa_password": "",
     },
     "devices": {},          # mac -> {name, host, model, enabled}
+    "groups": [],           # [{id, name, devices:[mac]}]; rules can list "group:<id>"
     "weekday_rules": [],    # see scheduler.py for the format
     "shabbos_rules": [],
     "overrides": {},        # block key (erev date) -> {"skip": bool}

@@ -134,3 +134,37 @@ def test_apply_and_restore_with_fake_devices(tmp_path, monkeypatch):
         assert (await devs.status(dining))["on"] is False
 
     asyncio.run(go())
+
+
+def test_keep_on_loop_with_group(tmp_path, monkeypatch):
+    monkeypatch.setenv("KASA_FAKE", "1")
+    from app.devices import DeviceManager
+
+    store = Store(str(tmp_path / "d.json"))
+    devs = DeviceManager(store)
+    s = Scheduler(store, devs, lambda *a: None)
+    kitchen, hallway = "AA:00:00:00:00:02", "AA:00:00:00:00:05"
+
+    async def go():
+        await devs.discover()
+        store.data["groups"] = [{"id": "g1", "name": "Bathrooms", "devices": [kitchen, hallway]}]
+        store.data["shabbos_rules"] = [
+            {"id": "L", "type": "loop", "action": "on", "brightness": 50, "devices": ["group:g1"],
+             "interval_min": 10, "start": "16:00", "end": "20:00"}
+        ]
+        assert s.expand(["group:g1", kitchen]) == [kitchen, hallway]
+        assert s.label(["group:g1"]) == ["Bathrooms"]
+        await s.run_loops(dt.datetime(2026, 12, 18, 16, 0, tzinfo=TZ))
+        await asyncio.sleep(0.1)
+        assert (await devs.status(kitchen))["on"] is True
+        assert await devs.status(hallway) == {"on": True, "brightness": 50}
+        # Someone turns the hallway off; within the next check it comes back on.
+        await devs.set(hallway, False)
+        await s.run_loops(dt.datetime(2026, 12, 18, 16, 5, tzinfo=TZ))  # too soon
+        await asyncio.sleep(0.1)
+        assert (await devs.status(hallway))["on"] is False
+        await s.run_loops(dt.datetime(2026, 12, 18, 16, 10, tzinfo=TZ))
+        await asyncio.sleep(0.1)
+        assert (await devs.status(hallway))["on"] is True
+
+    asyncio.run(go())

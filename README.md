@@ -44,10 +44,10 @@ cd shabbos-lights && git pull && bash update.sh
 ## Step 3: Set it up on your Pixel
 1. On your Pixel (on home Wi-Fi), open Chrome and go to **http://shabbos-lights.local**
 2. Chrome menu (⋮) → **Add to Home screen**, so it opens like an app.
-3. **Lights** tab: your switches should be listed. If not, tap **Find devices**. Tap a name to rename it.
+3. **Lights** tab: your switches should be listed. If not, tap **Find devices**. Tap a name to rename it. Under **Groups**, tap **+ New group** to put lights together (e.g. "Bathrooms"). You can switch a group with one tap and use it in any schedule.
 4. **Shabbos** tab: add your plan.
    - **On/off time**: turn lights on or off at a time, on the *First night* (Erev), *In-between days*, and/or the *Last day*.
-   - **Keep-off loop**: for the kids' rooms. It checks every few minutes and turns off any light that's on, from a start time on the first night until an end time on the last day.
+   - **Keep on/off loop**: checks every few minutes and switches back any light someone changed, from a start time on the first night until an end time on the last day. Use *Off* for the kids' rooms and *On* for lights that should stay on, like bathrooms.
 5. **Weekday** tab: your regular schedules. These pause automatically over Shabbos and Yom Tov.
 6. **Upcoming** tab: tap any Shabbos or Yom Tov to see exactly what will happen, hour by hour. Turn its switch off to skip it (e.g. when you're away).
 7. **Settings**: set up phone alerts (below) and check the times when the weekday schedule pauses and resumes.

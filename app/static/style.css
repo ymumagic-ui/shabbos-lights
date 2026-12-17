@@ -74,3 +74,12 @@ dialog::backdrop{background:rgba(10,20,35,.45)}
 #toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:#1d2430;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;max-width:90vw;z-index:10}
 #toast.error{background:var(--red)}
 .empty{color:var(--muted);text-align:center;padding:24px 8px}
+.group{display:flex;align-items:center;gap:10px}
+.group .info{flex:1;cursor:pointer}
+.group .name{font-weight:600}
+.group .sub{font-size:13px;color:var(--muted)}
+.gbtns{display:flex;gap:6px}
+.gbtns button{padding:8px 14px}
+.badge.keepon{background:#e3f4ea;color:var(--green)}
+.chips label.grp{border-style:dashed}
+[hidden]{display:none!important}
