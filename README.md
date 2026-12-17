@@ -1,6 +1,6 @@
 # Shabbos Lights
 
-Controls your Kasa HS200/HS220 switches directly over your home Wi-Fi (no Kasa app, no TP-Link cloud) and runs your **Shabbos & Yom Tov plan automatically** on every Shabbos and Yom Tov. It knows the Jewish calendar for outside Israel, including two-day Yom Tov and Yom Tov next to Shabbos.
+Controls your Kasa switches, dimmers and plugs (HS200, HS220, EP10, HS107 and similar) directly over your home Wi-Fi (no Kasa app, no TP-Link cloud) and runs your **Shabbos & Yom Tov plan automatically** on every Shabbos and Yom Tov. It knows the Jewish calendar for outside Israel, including two-day Yom Tov and Yom Tov next to Shabbos.
 
 ## What you need
 - Raspberry Pi 4 or 5 (2GB or more) kit with the official power supply and a case, e.g. CanaKit Raspberry Pi 4 4GB Starter PRO Kit
@@ -44,7 +44,7 @@ cd shabbos-lights && git pull && bash update.sh
 ## Step 3: Set it up on your Pixel
 1. On your Pixel (on home Wi-Fi), open Chrome and go to **http://shabbos-lights.local**
 2. Chrome menu (⋮) → **Add to Home screen**, so it opens like an app.
-3. **Lights** tab: your switches should be listed. If not, tap **Find devices**. Tap a name to rename it. Under **Groups**, tap **+ New group** to put lights together (e.g. "Bathrooms"). You can switch a group with one tap and use it in any schedule.
+3. **Lights** tab: your switches should be listed. If not, tap **Find devices**. Tap **Edit** next to a name to rename it or put it in groups. A plug with two outlets (like the HS107) shows up as two separate devices. Under **Groups**, tap **+ New group** to put lights together (e.g. "Bathrooms"). You can switch a group with one tap and use it in any schedule.
 4. **Shabbos** tab: add your plan.
    - **On/off time**: turn lights on or off at a time, on the *First night* (Erev), *In-between days*, and/or the *Last day*.
    - **Keep on/off loop**: checks every few minutes and switches back any light someone changed, from a start time on the first night until an end time on the last day. Use *Off* for the kids' rooms and *On* for lights that should stay on, like bathrooms.

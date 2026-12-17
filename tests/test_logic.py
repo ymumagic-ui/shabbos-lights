@@ -168,3 +168,24 @@ def test_keep_on_loop_with_group(tmp_path, monkeypatch):
         assert (await devs.status(hallway))["on"] is True
 
     asyncio.run(go())
+
+
+def test_multi_outlet_plug_is_two_devices(tmp_path, monkeypatch):
+    monkeypatch.setenv("KASA_FAKE", "1")
+    from app.devices import DeviceManager
+
+    store = Store(str(tmp_path / "d.json"))
+    devs = DeviceManager(store)
+
+    async def go():
+        await devs.discover()
+        keys = store.data["devices"]
+        assert "AA:00:00:00:00:07" not in keys
+        assert keys["AA:00:00:00:00:07#1"]["name"] == "Porch Plug outlet 1"
+        assert keys["AA:00:00:00:00:07#2"]["model"] == "HS107(US)"
+        assert keys["AA:00:00:00:00:06"]["model"] == "EP10(US)"
+        await devs.set("AA:00:00:00:00:07#2", True)
+        assert (await devs.status("AA:00:00:00:00:07#2"))["on"] is True
+        assert (await devs.status("AA:00:00:00:00:07#1"))["on"] is False
+
+    asyncio.run(go())

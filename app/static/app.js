@@ -121,7 +121,7 @@ function renderGroups() {
   const list = $("#group-list");
   const groups = S.groups || [];
   if (!groups.length) {
-    list.innerHTML = `<div class="empty">No groups yet. A group lets you switch several lights together, e.g. "Downstairs" or "Bathrooms", and use them in schedules.</div>`;
+    list.innerHTML = `<div class="empty">No groups yet. A group lets you switch several lights together, e.g. "Downstairs" or "Bathrooms", and use it in schedules.</div>`;
     return;
   }
   list.innerHTML = groups.map((g, i) => {
@@ -129,13 +129,14 @@ function renderGroups() {
     return `<div class="card group" data-i="${i}">
       <div class="info"><div class="name">${esc(g.name)}</div>
         <div class="sub">${esc(deviceNames(g.devices))}${Object.keys(status).length ? ` · ${on} of ${g.devices.length} on` : ""}</div></div>
-      <div class="gbtns"><button data-on="1">On</button><button data-on="0">Off</button></div>
+      <div class="gbtns"><button data-on="1">On</button><button data-on="0">Off</button><button class="edit" data-edit="1">Edit</button></div>
     </div>`;
   }).join("");
   list.querySelectorAll(".group").forEach((el) => {
     const g = groups[+el.dataset.i];
     $(".info", el).onclick = () => editGroup(+el.dataset.i);
-    el.querySelectorAll("button").forEach((b) => (b.onclick = async () => {
+    $("button[data-edit]", el).onclick = () => editGroup(+el.dataset.i);
+    el.querySelectorAll("button[data-on]").forEach((b) => (b.onclick = async () => {
       try {
         await api(`/api/groups/${g.id}/set`, {method: "POST", body: {on: b.dataset.on === "1"}});
         toast(`${g.name} ${b.dataset.on === "1" ? "on" : "off"}`);
@@ -180,6 +181,9 @@ function editGroup(index) {
 }
 $("#add-group").onclick = () => editGroup(-1);
 
+// Wall switches and dimmers (HS200, HS210, HS220, KS...) vs plugs (HS103, HS107, EP10, KP...)
+const isPlug = (model) => !/^(HS2|KS|ES)/i.test(model || "");
+
 function renderDevices() {
   const list = $("#device-list");
   const entries = deviceEntries();
@@ -191,10 +195,11 @@ function renderDevices() {
     const st = status[mac] || {};
     const unreachable = st.reachable === false;
     const dim = st.brightness !== null && st.brightness !== undefined;
+    const plug = isPlug(d.model);
     return `<div class="card device ${st.on ? "on" : ""} ${unreachable ? "unreachable" : ""}" data-mac="${esc(mac)}">
-      <div class="bulb">💡</div>
+      <div class="bulb">${plug ? "🔌" : "💡"}</div>
       <div class="info">
-        <div class="name">${esc(d.name)}</div>
+        <div class="name">${esc(d.name)} <button class="edit" data-edit="1">Edit</button></div>
         <div class="sub">${unreachable ? "⚠️ Not responding" : st.reachable ? (st.on ? "On" + (dim ? ` · ${st.brightness}%` : "") : "Off") : "…"}
           · ${esc((d.model || "").replace("(US)", ""))}${d.enabled === false ? " · schedules ignored" : ""}</div>
         ${dim ? `<input type="range" min="1" max="100" value="${st.brightness}">` : ""}
@@ -207,7 +212,7 @@ function renderDevices() {
     $(".switch input", card).onchange = (e) => setDevice(mac, {on: e.target.checked});
     const range = $("input[type=range]", card);
     if (range) range.onchange = (e) => setDevice(mac, {on: true, brightness: +e.target.value});
-    $(".name", card).onclick = () => editDevice(mac);
+    $("button[data-edit]", card).onclick = () => editDevice(mac);
   });
 }
 async function refreshStatus() {
@@ -228,26 +233,44 @@ async function setDevice(mac, body) {
 }
 async function editDevice(mac) {
   const d = S.devices[mac];
+  const groups = S.groups || [];
   const f = $("#editor-form");
   f.className = "form";
-  f.innerHTML = `<h2>Light</h2>
-    <label>Name <input name="name" value="${esc(d.name)}"></label>
-    <label class="check"><input type="checkbox" name="enabled" ${d.enabled !== false ? "checked" : ""}> Follow schedules</label>
-    <p class="hint">${esc(d.model || "")} · ${esc(d.host || "")} · ${esc(mac)}</p>
-    <div class="buttons"><button value="save" class="primary">Save</button><button value="cancel">Cancel</button><button value="delete" class="danger">Remove</button></div>`;
+  f.innerHTML = `<h2>${esc(d.name)}</h2>
+    <label>Name <input name="dname" value="${esc(d.name)}"></label>
+    <label>Groups</label>
+    <div class="chips">${groups.length ? groups.map((g) =>
+      `<label><input type="checkbox" name="grp" value="${esc(g.id)}" ${g.devices.includes(mac) ? "checked" : ""}>${esc(g.name)}</label>`).join("")
+      : `<span class="hint">No groups yet. Make one with <b>+ New group</b> on the Lights tab.</span>`}</div>
+    <label class="check"><input type="checkbox" name="follow" ${d.enabled !== false ? "checked" : ""}> Follow schedules</label>
+    <div class="buttons"><button value="save" class="primary">Save</button><button value="cancel" formnovalidate>Cancel</button></div>
+    <details class="more"><summary>More options</summary>
+      <p class="hint">${esc(d.model || "")} · ${esc(d.host || "")} · ${esc(mac)}</p>
+      <p class="hint">Remove this device from the app only if you no longer have it. If it's still plugged in, it comes back the next time you tap Find devices. It is also taken out of every group and schedule.</p>
+      <button value="delete" class="danger" formnovalidate>Remove from app</button>
+    </details>`;
   const dlg = $("#editor");
   dlg.showModal();
   dlg.onclose = async () => {
     try {
       if (dlg.returnValue === "save") {
         S.devices[mac] = await api(`/api/devices/${encodeURIComponent(mac)}`, {method: "PATCH",
-          body: {name: f.name.value, enabled: f.enabled.checked}});
-      } else if (dlg.returnValue === "delete" && confirm(`Remove ${d.name}? It will come back if you tap Find devices.`)) {
+          body: {name: f.dname.value, enabled: f.follow.checked}});
+        const want = new Set([...f.querySelectorAll("input[name=grp]:checked")].map((x) => x.value));
+        const changed = groups.some((g) => want.has(g.id) !== g.devices.includes(mac));
+        if (changed) {
+          const next = groups.map((g) => ({...g, devices: want.has(g.id)
+            ? [...new Set([...g.devices, mac])] : g.devices.filter((m) => m !== mac)}));
+          S.groups = await api("/api/groups", {method: "PUT", body: next});
+        }
+        toast("Saved");
+      } else if (dlg.returnValue === "delete" && confirm(`Remove ${d.name} from the app?`)) {
         await api(`/api/devices/${encodeURIComponent(mac)}`, {method: "DELETE"});
         await load();
       }
     } catch (e) { toast(e.message, true); }
     renderDevices();
+    renderGroups();
   };
 }
 $("#discover").onclick = async () => {
