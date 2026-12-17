@@ -3,15 +3,15 @@
 Controls your Kasa HS200/HS220 switches directly over your home Wi-Fi (no Kasa app, no TP-Link cloud) and runs your **Shabbos & Yom Tov plan automatically** on every Shabbos and Yom Tov. It knows the Jewish calendar for outside Israel, including two-day Yom Tov and Yom Tov next to Shabbos.
 
 ## What you need
-- Raspberry Pi 5 (4GB) kit with power supply and case (for example the CanaKit starter kit)
+- Raspberry Pi 4 or 5 (2GB or more) kit with the official power supply and a case, e.g. CanaKit Raspberry Pi 4 4GB Starter PRO Kit
 - A **high-endurance** microSD card, 32GB or more (SanDisk High Endurance or Samsung PRO Endurance)
 - A computer to prepare the memory card once (Windows or Mac)
 - Optional: a small battery backup (UPS) for the Pi and router
 
 ## Step 1: Prepare the memory card (about 15 min)
 1. On your computer, install **Raspberry Pi Imager** from raspberrypi.com/software.
-2. Put the microSD card in your computer (use the adapter in the kit if needed).
-3. In Imager choose: Device **Raspberry Pi 5**, OS **Raspberry Pi OS Lite (64-bit)** (under "Raspberry Pi OS (other)"), and your card.
+2. Put the microSD card in your computer (use the USB card reader from the kit). Anything already on the card will be erased.
+3. In Imager choose: Device **Raspberry Pi 4** (or 5, whichever you have), OS **Raspberry Pi OS Lite (64-bit)** (under "Raspberry Pi OS (other)"), and your card.
 4. When it asks to customize settings, choose **Edit settings**:
    - Hostname: `shabbos-lights`
    - Username and password: choose your own and write them down
