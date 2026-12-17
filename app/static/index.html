@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1f3a5f">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/static/icon-192.png">
+<link rel="stylesheet" href="/static/style.css">
+<title>Shabbos Lights</title>
+</head>
+<body>
+<header>
+  <h1>Shabbos Lights</h1>
+  <div id="mode" class="mode"></div>
+</header>
+<main>
+  <section id="tab-lights" class="tab">
+    <div class="row-between">
+      <h2>Lights</h2>
+      <button class="ghost" id="discover">Find devices</button>
+    </div>
+    <div id="device-list"></div>
+  </section>
+
+  <section id="tab-shabbos" class="tab" hidden>
+    <h2>Shabbos &amp; Yom Tov plan</h2>
+    <p class="hint">Runs automatically every Shabbos and Yom Tov. Two-day Yom Tov and Yom Tov next to Shabbos are handled as one stretch.</p>
+    <div id="shabbos-list"></div>
+    <div class="buttons">
+      <button id="add-event">+ On/off time</button>
+      <button id="add-loop">+ Keep-off loop</button>
+    </div>
+  </section>
+
+  <section id="tab-weekday" class="tab" hidden>
+    <h2>Weekday schedule</h2>
+    <p class="hint">Runs on normal days. It pauses automatically during Shabbos and Yom Tov.</p>
+    <div id="weekday-list"></div>
+    <div class="buttons"><button id="add-weekday">+ On/off time</button></div>
+  </section>
+
+  <section id="tab-calendar" class="tab" hidden>
+    <h2>Coming up</h2>
+    <p class="hint">Tap one to see exactly what will happen. Turn one off if you'll be away.</p>
+    <div id="calendar-list"></div>
+  </section>
+
+  <section id="tab-settings" class="tab" hidden>
+    <h2>Settings</h2>
+    <form id="settings-form" class="card form">
+      <h3>When the Shabbos plan takes over</h3>
+      <p class="hint">Weekday times stop running from this time on Erev Shabbos / Erev Yom Tov…</p>
+      <div class="timespec" data-name="mode_start"></div>
+      <p class="hint">…and start again at this time on the last day.</p>
+      <div class="timespec" data-name="mode_end"></div>
+      <label class="check"><input type="checkbox" name="israel"> Israel calendar (one-day Yom Tov)</label>
+
+      <h3>Phone alerts</h3>
+      <p class="hint">Install the free <b>ntfy</b> app on your phone, subscribe to a private topic name (make up something hard to guess), and enter the same name here.</p>
+      <label>Topic name <input name="ntfy_topic" autocomplete="off" placeholder="e.g. cohen-lights-83jd"></label>
+      <p class="hint">Pre-Shabbos check sent on Erev Shabbos / Erev Yom Tov at:</p>
+      <div class="timespec" data-name="precheck_time"></div>
+      <div class="buttons">
+        <button type="button" class="ghost" id="test-notify">Send test alert</button>
+        <button type="button" class="ghost" id="run-check">Run check now</button>
+      </div>
+
+      <h3>TP-Link account (only if needed)</h3>
+      <p class="hint">Leave blank unless some switches don't respond. Newer firmware may require your Kasa login. It stays on this computer.</p>
+      <label>Email <input name="kasa_username" autocomplete="off"></label>
+      <label>Password <input name="kasa_password" type="password" autocomplete="new-password"></label>
+
+      <h3>Location</h3>
+      <label>Name <input name="location_name"></label>
+      <div class="two">
+        <label>Latitude <input name="latitude" inputmode="decimal"></label>
+        <label>Longitude <input name="longitude" inputmode="decimal"></label>
+      </div>
+      <button type="submit" class="primary">Save settings</button>
+    </form>
+    <h3>Activity</h3>
+    <div id="log" class="card log"></div>
+  </section>
+</main>
+
+<nav>
+  <button data-tab="lights" class="active"><span>💡</span>Lights</button>
+  <button data-tab="shabbos"><span>🕯️</span>Shabbos</button>
+  <button data-tab="weekday"><span>📅</span>Weekday</button>
+  <button data-tab="calendar"><span>🗓️</span>Upcoming</button>
+  <button data-tab="settings"><span>⚙️</span>Settings</button>
+</nav>
+
+<dialog id="editor"><form method="dialog" id="editor-form"></form></dialog>
+<dialog id="preview"><div id="preview-body"></div><form method="dialog"><button class="primary">Close</button></form></dialog>
+<div id="toast" hidden></div>
+<script src="/static/app.js"></script>
+</body>
+</html>
